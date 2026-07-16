@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "contentgraph"
+version = "0.1.0"
+description = "Relationship checks for a content corpus a code graph can't see: broken citations, missing companions, repo-wide terminology drift."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "AnubhutiAILabs" }]
+keywords = ["docs", "linting", "content", "citations", "consistency"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Documentation",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/AnubhutiAILabs/content-graph"
+Issues = "https://github.com/AnubhutiAILabs/content-graph/issues"
+
+[project.scripts]
+contentgraph = "contentgraph.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["contentgraph*"]
