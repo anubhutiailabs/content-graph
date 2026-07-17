@@ -1,5 +1,7 @@
 # contentgraph
 
+![contentgraph — relationship checks for a content corpus a code graph can't see](assets/social-card.png)
+
 Three checks for relationships between files that a code-structure graph
 can't see: broken citations, missing companions, and repo-wide terminology
 drift. Works on any repo that has files referencing each other in prose
