@@ -45,7 +45,7 @@ for any specific tokenizer):
 |---|---|---|
 | Verify 253 citations across 3 folders | 280,762 bytes (~70k tokens) | 113 bytes (~28 tokens) |
 | Check every post has a companion thread | same 280,762 bytes (~70k tokens) | 275 bytes (~70 tokens) |
-| Repo-wide terminology scan | up to 1,008,910 bytes (~252k tokens) — every markdown file in the repo, since there's no way to know in advance which ones matter | proportional only to actual matches, not files scanned |
+| Repo-wide terminology scan (one real run, 19 matches found) | 1,008,910 bytes (~252k tokens) — every markdown file in the repo, since there's no way to know in advance which ones matter | 2,810 bytes (~700 tokens) — output scales with matches found, not files scanned |
 
 This is the same reason a code-structure graph is worth using instead of
 grepping a codebase from scratch every time — the same principle just didn't
