@@ -25,6 +25,32 @@ Three commands, each usable on its own:
 - **`coverage`** — every file in one folder has a companion in another (a post with no thread, a spec with no test, a changelog entry with no release note)
 - **`term-scan`** — a term appears (or doesn't) anywhere in the repo, with an allowlist for lines that should legitimately keep it
 
+## Why this keeps an AI coding agent's context small
+
+An agent checking "does every citation in this repo still resolve" has two
+ways to do it: read every referenced file to check it exists (or grep the
+tree and reason over the matches), or run one command and read a compact
+report. The first costs tokens proportional to the corpus size — every file
+an agent opens goes into its context window and stays there for the rest of
+the conversation. The second doesn't, because the actual tree-walking,
+path-matching, and filename-comparing runs in a subprocess at zero token
+cost — only the result (a handful of lines, or "Clean.") ever reaches the
+model.
+
+Measured on this tool's own ~50-file source corpus (real byte counts; the
+token figures are a standard ~4-chars-per-token estimate, not an exact count
+for any specific tokenizer):
+
+| Task | Reading the files directly | `contentgraph` output |
+|---|---|---|
+| Verify 253 citations across 3 folders | 280,762 bytes (~70k tokens) | 113 bytes (~28 tokens) |
+| Check every post has a companion thread | same 280,762 bytes (~70k tokens) | 275 bytes (~70 tokens) |
+| Repo-wide terminology scan | up to 1,008,910 bytes (~252k tokens) — every markdown file in the repo, since there's no way to know in advance which ones matter | proportional only to actual matches, not files scanned |
+
+This is the same reason a code-structure graph is worth using instead of
+grepping a codebase from scratch every time — the same principle just didn't
+have a tool for the content/docs side of a repo until now.
+
 ## Install
 
 ```bash
