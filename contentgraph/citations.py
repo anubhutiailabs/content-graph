@@ -31,6 +31,10 @@ class BrokenCitation:
 
 
 def _build_path_re(prefixes):
+    if not prefixes:
+        # an empty alternation would match any absolute-looking path like
+        # /etc/hosts.txt; match nothing instead
+        return re.compile(r"(?!)")
     # Longest-first so "llm-battle/results" matches before the bare "results"
     # alternative would truncate it — same class of mid-path truncation bug
     # as the brace/version issue above, different cause.
@@ -40,7 +44,11 @@ def _build_path_re(prefixes):
         r"(?<![\w/-])"  # never start mid-path
         rf"(?:{alternation})/{_SEGMENT}(?:/{_SEGMENT})*"
         r"\.[A-Za-z0-9]+"
-        r"(?![\w.\-{}])"  # the extension must actually end here, not continue mid-name
+        # the extension must actually end here, not continue mid-name — but a
+        # period is only a continuation when a word char follows ("Qwen2" +
+        # ".5"); a bare "data/foo.json." is sentence punctuation and the
+        # reference before it must still be checked
+        r"(?![\w\-{}]|\.\w)"
     )
 
 
@@ -75,7 +83,7 @@ def check_citations(root: Path, source_dirs, extra_prefixes=None, file_suffix=".
         folder_path = root / folder
         if not folder_path.exists():
             continue
-        for f in sorted(folder_path.glob(f"*{file_suffix}")):
+        for f in sorted(folder_path.rglob(f"*{file_suffix}")):
             text = f.read_text(errors="replace")
             refs = set(path_re.findall(text))
             for ref in refs:

@@ -43,16 +43,20 @@ def check_coverage(root: Path, primary: str, secondary: str,
     if skip_pattern is None:
         skip_pattern = DEFAULT_SKIP_PATTERN
     primary_dir, secondary_dir = root / primary, root / secondary
-    primary_files = sorted(primary_dir.glob(f"*{file_suffix}")) if primary_dir.exists() else []
-    secondary_files = sorted(secondary_dir.glob(f"*{file_suffix}")) if secondary_dir.exists() else []
+    primary_files = sorted(primary_dir.rglob(f"*{file_suffix}")) if primary_dir.exists() else []
+    secondary_files = sorted(secondary_dir.rglob(f"*{file_suffix}")) if secondary_dir.exists() else []
 
     num_to_primary = {}
     for f in primary_files:
         m = re.match(r"(\d+)-", f.name)
         if m:
-            num_to_primary[m.group(1)] = f"{primary}/{f.name}"
+            num_to_primary[m.group(1)] = f.relative_to(root).as_posix()
 
-    link_re = re.compile((link_pattern or DEFAULT_LINK_PATTERN).format(primary=primary, secondary=secondary))
+    # substitute placeholders with str.replace, not str.format — a pattern
+    # containing a regex quantifier like \d{2} must survive intact
+    raw_pattern = link_pattern or DEFAULT_LINK_PATTERN
+    link_re = re.compile(raw_pattern.replace("{primary}", re.escape(primary))
+                                    .replace("{secondary}", re.escape(secondary)))
     skip_re = re.compile(skip_pattern) if skip_pattern else None
 
     covered = {}
@@ -68,14 +72,14 @@ def check_coverage(root: Path, primary: str, secondary: str,
             # named, since a bare number carries no filename of its own.
             is_full_filename = ref.startswith(f"{primary}/") and ref != f"{primary}/{num}"
             target = ref if is_full_filename else num_to_primary.get(num, ref)
-            covered.setdefault(target, []).append(f"{secondary}/{sf.name} (via {ref})")
+            covered.setdefault(target, []).append(f"{sf.relative_to(root).as_posix()} (via {ref})")
 
     # slug-matching fallback
     slug_to_secondary = {}
     for sf in secondary_files:
-        slug_to_secondary.setdefault(_slug(sf), []).append(f"{secondary}/{sf.name}")
+        slug_to_secondary.setdefault(_slug(sf), []).append(sf.relative_to(root).as_posix())
     for pf in primary_files:
-        rel = f"{primary}/{pf.name}"
+        rel = pf.relative_to(root).as_posix()
         if rel in covered:
             continue
         slug = _slug(pf)
@@ -84,7 +88,7 @@ def check_coverage(root: Path, primary: str, secondary: str,
 
     uncovered, skipped = [], []
     for pf in primary_files:
-        rel = f"{primary}/{pf.name}"
+        rel = pf.relative_to(root).as_posix()
         if rel in covered:
             continue
         if skip_re and skip_re.search(pf.read_text(errors="replace")):

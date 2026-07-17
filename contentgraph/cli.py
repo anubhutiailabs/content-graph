@@ -10,7 +10,8 @@ from .termscan import term_scan
 
 def cmd_citations(args):
     root = Path(args.root).resolve()
-    checked, problems = check_citations(root, args.sources, extra_prefixes=args.extra_prefix)
+    checked, problems = check_citations(root, args.sources, extra_prefixes=args.extra_prefix,
+                                        file_suffix=args.file_suffix)
     print(f"Checked {checked} path references across {', '.join(args.sources)}.")
     if not problems:
         print("All citations resolve to real files. Clean.")
@@ -24,7 +25,8 @@ def cmd_citations(args):
 def cmd_coverage(args):
     root = Path(args.root).resolve()
     result = check_coverage(root, args.primary, args.secondary,
-                             link_pattern=args.link_pattern, skip_pattern=args.skip_pattern)
+                             link_pattern=args.link_pattern, skip_pattern=args.skip_pattern,
+                             file_suffix=args.file_suffix)
     total_primary = len(result.covered) + len(result.uncovered) + len(result.skipped)
     print(f"{total_primary} {args.primary} files, {len(result.covered)} with at least one {args.secondary} companion.\n")
     if result.skipped:
@@ -64,6 +66,7 @@ def main():
     c.add_argument("--root", default=".", help="repo root (default: current directory)")
     c.add_argument("--extra-prefix", action="append", default=[],
                     help="recognize a path prefix beyond the auto-detected top-level dirs, e.g. pkg/results (repeatable)")
+    c.add_argument("--file-suffix", default=".md", help="suffix of the source files to scan (default: .md)")
     c.set_defaults(func=cmd_citations)
 
     v = sub.add_parser("coverage", help="check every file in one folder has a companion in another")
@@ -76,6 +79,7 @@ def main():
     v.add_argument("--skip-pattern", default=None,
                     help="regex; a primary file matching this is excluded from the gap report "
                          "(default matches '**Status:** SUPERSEDED')")
+    v.add_argument("--file-suffix", default=".md", help="suffix of the files to pair up (default: .md)")
     v.set_defaults(func=cmd_coverage)
 
     t = sub.add_parser("term-scan", help="repo-wide search for a term, with an allowlist")

@@ -1,0 +1,10 @@
+{
+  "enabledMcpjsonServers": [
+    "code-review-graph"
+  ],
+  "permissions": {
+    "allow": [
+      "Bash(git -C /home/jai/workstation101/content_X/content-graph log --oneline)"
+    ]
+  }
+}

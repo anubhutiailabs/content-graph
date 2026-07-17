@@ -33,15 +33,13 @@ def term_scan(root: Path, term: str, allow_patterns=None, suffixes=None, context
         except Exception:
             continue
         for i, line in enumerate(text.splitlines(), start=1):
-            m = term_re.search(line)
-            if not m:
-                continue
             if any(a.search(line) for a in allow_res):
                 continue
-            start = max(0, m.start() - context_chars)
-            end = min(len(line), m.end() + context_chars)
-            snippet = line[start:end].strip()
-            prefix = "…" if start > 0 else ""
-            suffix = "…" if end < len(line) else ""
-            hits.append(TermHit(str(f.relative_to(root)), i, f"{prefix}{snippet}{suffix}"))
+            for m in term_re.finditer(line):
+                start = max(0, m.start() - context_chars)
+                end = min(len(line), m.end() + context_chars)
+                snippet = line[start:end].strip()
+                prefix = "…" if start > 0 else ""
+                suffix = "…" if end < len(line) else ""
+                hits.append(TermHit(str(f.relative_to(root)), i, f"{prefix}{snippet}{suffix}"))
     return hits

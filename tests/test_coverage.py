@@ -30,3 +30,18 @@ def test_empty_skip_pattern_disables_superseded_handling():
     result = check_coverage(FIXTURE, "docs", "threads", skip_pattern="")
     assert "docs/03-superseded.md" in result.uncovered
     assert result.skipped == []
+
+
+def test_nested_primary_files_are_scanned():
+    # docs/nested/06-nested.md has no companion; a non-recursive scan never
+    # sees it at all, so it can't be reported as a gap
+    result = check_coverage(FIXTURE, "docs", "threads")
+    assert "docs/nested/06-nested.md" in result.uncovered
+
+
+def test_link_pattern_with_regex_quantifier_does_not_crash():
+    # a regex quantifier like \d{2} must survive placeholder substitution
+    # instead of being read as a str.format field
+    pattern = r"pulled from ((?:{primary}|{secondary})/(\d{2}))"
+    result = check_coverage(FIXTURE, "docs", "threads", link_pattern=pattern)
+    assert "docs/02-second.md" in result.covered

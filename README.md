@@ -4,9 +4,9 @@
 
 Three checks for relationships between files that a code-structure graph
 can't see: broken citations, missing companions, and repo-wide terminology
-drift. Works on any repo that has files referencing each other in prose
-instead of in code — documentation, blog/content pipelines, spec-and-test
-pairs, wikis, changelogs, RFC directories.
+drift. Works on any repo where files reference each other in prose instead
+of in code — documentation, blog/content pipelines, spec-and-test pairs,
+wikis, changelogs, RFC directories.
 
 ## Why this exists
 
@@ -24,6 +24,159 @@ Three commands, each usable on its own:
 - **`citations`** — every path-like reference in your docs resolves to a real file
 - **`coverage`** — every file in one folder has a companion in another (a post with no thread, a spec with no test, a changelog entry with no release note)
 - **`term-scan`** — a term appears (or doesn't) anywhere in the repo, with an allowlist for lines that should legitimately keep it
+
+## A worked example
+
+Every output block below is a real run against this tree — a docs corpus
+that just went through an ordinary quarter of maintenance:
+
+```
+your-repo/
+├── docs/
+│   ├── 01-getting-started.md      cites data/regions.json
+│   ├── 02-benchmarks.md           cites data/latency-{eu,us}.csv, data/throughput-2024.json, data/*.json
+│   ├── 03-architecture.md         **Status:** SUPERSEDED — merged into 01
+│   └── guides/
+│       └── 04-deployment.md       new this quarter
+├── data/
+│   ├── regions.json
+│   ├── latency-eu.csv
+│   ├── latency-us.csv
+│   └── throughput.json            ← renamed from throughput-2024.json
+└── posts/
+    ├── 01-getting-started.md      companion post for docs/01
+    └── 05-benchmark-week.md       says "pulled from docs/02"
+```
+
+Three things changed recently, each a classic silent breakage:
+`data/throughput-2024.json` was renamed to `throughput.json`, the product
+was renamed from *FlowPipe* to *StreamKit*, and a deployment guide was
+added without a companion post. One check catches each.
+
+### `citations` — every path-like reference resolves to a real file
+
+Zero-config: instead of a hardcoded list of "known" folder names, it treats
+every real top-level directory in your repo as a valid citation prefix, so
+it adapts to whatever structure your repo already has. Source folders are
+scanned recursively — `docs/guides/04-deployment.md` is checked the same as
+a file at the top of `docs/`. Glob references (`data/*.csv`) pass if at
+least one file matches; shell-style brace lists (`data/latency-{eu,us}.csv`)
+expand and require every branch to resolve, since each branch names a
+specific file rather than a wildcard.
+
+```bash
+contentgraph citations docs --root .
+```
+
+```
+Checked 6 path references across docs.
+
+1 broken reference(s):
+
+  docs/02-benchmarks.md
+    -> data/throughput-2024.json  (file does not exist)
+```
+
+The rename is caught — including here, where the reference sits at the end
+of a sentence in ordinary prose:
+
+> Raw latency numbers are in data/latency-{eu,us}.csv and the aggregated
+> summary lives in data/throughput-2024.json. All region metadata: data/*.json.
+
+After fixing the doc:
+
+```
+Checked 6 path references across docs.
+All citations resolve to real files. Clean.
+```
+
+Flags: `--extra-prefix` recognizes a nested location that isn't itself a
+top-level directory (e.g. `pkg/results`, repeatable); `--file-suffix` scans
+source files other than the default `.md`.
+
+### `coverage` — every file in one folder has a companion in another
+
+Checks that every file in a "primary" folder (a post, a spec, a changelog
+entry) has at least one companion in a "secondary" folder (a thread, a
+test, a release note). Both folders are scanned recursively. A companion
+gets recognized two ways:
+
+1. The secondary file's text matches an explicit cross-reference — the
+   default pattern matches `pulled from <folder>/<number>`, which is how
+   `posts/05-benchmark-week.md` claims `docs/02-benchmarks.md` below
+2. An identical filename slug (leading `NN-` stripped) between the two
+   files — which is how `posts/01-getting-started.md` pairs with
+   `docs/01-getting-started.md` without either file citing the other
+
+Anything neither route catches is reported as a real gap. A primary file
+whose own text matches `--skip-pattern` (default: a `**Status:** SUPERSEDED`
+marker) is excluded from the gap report entirely, rather than producing a
+false positive for content that was deliberately retired or merged
+elsewhere.
+
+```bash
+contentgraph coverage docs posts --root .
+```
+
+```
+4 docs files, 2 with at least one posts companion.
+
+1 skipped (matched --skip-pattern, not counted as gaps):
+  docs/03-architecture.md
+
+1 file(s) with no posts companion:
+  docs/guides/04-deployment.md
+```
+
+All three outcomes in one run: two docs covered (one per recognition
+route), the superseded doc skipped instead of reported, and the new
+deployment guide flagged as the genuine gap it is.
+
+Flags: `--link-pattern` overrides the cross-reference convention — a
+regular regex with `{primary}`/`{secondary}` placeholders for the folder
+names, where group 1 captures the reference and group 2 the number
+(quantifiers like `\d{2}` are fine); `--skip-pattern` overrides the
+superseded marker; `--file-suffix` pairs files other than the default
+`.md`.
+
+### `term-scan` — repo-wide search, with an allowlist for what should stay
+
+The product was renamed from *FlowPipe* to *StreamKit*, and every file
+someone remembered touching was fixed. But `docs/guides/04-deployment.md`
+legitimately still says `pip install flowpipe-legacy` — that's the real
+package name — so a plain grep drowns the signal in noise you've already
+judged acceptable. The allowlist encodes that judgment:
+
+```bash
+contentgraph term-scan FlowPipe --root . --allow flowpipe-legacy
+```
+
+```
+Scanned for 'FlowPipe' (case-insensitive), 1 allowlist pattern(s) applied.
+
+1 match(es):
+
+  posts/05-benchmark-week.md:5: We re-ran everything on the FlowPipe cluster before the rename.
+```
+
+Scans the whole tree by default — every command in this tool does — because
+"the files I remember touching" is exactly the scope that produces false
+confidence after a rename or a correction. Every occurrence is reported, so
+a line mentioning the term twice counts as two matches.
+
+Flags: `--allow` suppresses lines matching a regex (repeatable); `--suffix`
+restricts to specific file types (repeatable) if you don't want the default
+set (`.md`, `.py`, `.json`, `.svg`, `.txt`, `.html`, `.js`, `.ts`, `.yaml`,
+`.yml`).
+
+## Exit codes
+
+Every command exits `0` when clean and `1` when it found something, so each
+one drops into CI or a pre-commit hook as-is:
+
+```bash
+contentgraph citations docs --root . && contentgraph coverage docs posts --root .
+```
 
 ## Why this keeps an AI coding agent's context small
 
@@ -75,88 +228,6 @@ pip install -e .
 
 No dependencies beyond the standard library.
 
-## Usage
-
-### `citations` — every path-like reference resolves to a real file
-
-Zero-config: instead of a hardcoded list of "known" folder names, it treats
-every real top-level directory in your repo as a valid citation prefix, so it
-adapts to whatever structure your repo already has. Handles glob references
-(`data/*.csv` — passes if at least one file matches) and shell-style brace
-lists (`data/{a,b,c}.json` — every branch must resolve, since each one names
-a specific file rather than a wildcard).
-
-```bash
-contentgraph citations docs --root .
-```
-
-```
-Checked 3 path references across docs.
-All citations resolve to real files. Clean.
-```
-
-Or, with a broken one:
-
-```
-1 broken reference(s):
-
-  docs/13-roadmap.md
-    -> data/roadmap-draft.json  (file does not exist)
-```
-
-Use `--extra-prefix` for a nested location that isn't itself a top-level
-directory (e.g. `pkg/results`).
-
-### `coverage` — every file in one folder has a companion in another
-
-Checks that every file in a "primary" folder (a post, a spec, a changelog
-entry) has at least one companion in a "secondary" folder (a thread, a test,
-a release note). Three ways a companion gets recognized:
-
-1. The secondary file's text matches an explicit cross-reference (default
-   pattern: `pulled from <folder>/<number>`, in either full-filename or bare
-   `folder/NN` form — override with `--link-pattern` for your own convention)
-2. An identical filename slug (leading `NN-` stripped) between the two files
-   — catches companions that independently cite a shared external source
-   rather than citing each other directly
-3. Anything neither of the above catches is reported as a real gap
-
-A primary file whose own text matches `--skip-pattern` (default: a
-`**Status:** SUPERSEDED` marker) is excluded from the gap report entirely,
-rather than producing a false positive for content that was deliberately
-retired or merged elsewhere.
-
-```bash
-contentgraph coverage docs posts --root .
-```
-
-```
-2 docs files, 1 with at least one posts companion.
-
-1 file(s) with no posts companion:
-  docs/13-roadmap.md
-```
-
-### `term-scan` — repo-wide search, with an allowlist for what should stay
-
-```bash
-contentgraph term-scan "legacy pipeline" --root . --allow "legacy-pipeline"
-```
-
-```
-Scanned for 'legacy pipeline' (case-insensitive), 1 allowlist pattern(s) applied.
-
-1 match(es):
-
-  docs/14-old-naming.md:2: entry still says legacy pipeline in plain prose here.
-```
-
-Scans the whole tree by default — every command in this tool does — because
-"the files I remember touching" is exactly the scope that produces false
-confidence after a rename or a correction. `--suffix` restricts to specific
-file types if you don't want to scan everything (`.py`, `.svg`, `.json`, etc.
-are included by default alongside `.md`).
-
 ## Design notes
 
 - **Zero-config where the signal is generalizable.** Citations auto-detects
@@ -164,9 +235,14 @@ are included by default alongside `.md`).
   config file. Coverage's slug-matching needs no configuration either — only
   the explicit-citation pattern is project-specific enough to warrant a flag.
 - **Scans the whole repo, not a passed-in scope.** Every command walks the
-  full tree (minus `.git`, `__pycache__`, `.venv`, etc.) by default. A tool
-  that only checks what you point it at reproduces the exact failure mode it
-  exists to catch.
+  full tree (minus `.git`, `__pycache__`, `.venv`, etc.) by default, and
+  source folders are walked recursively. A tool that only checks what you
+  point it at reproduces the exact failure mode it exists to catch.
+- **False negatives are treated as bugs.** A checker that silently skips a
+  reference is worse than no checker, because it converts "unknown" into
+  "verified". Sentence-ending citations (`data/foo.json.`), brace lists
+  containing version-like dots (`Qwen2.5`), and nested folders all have
+  regression tests because each once slipped through.
 - **No dependencies.** Standard library only — `re`, `pathlib`, `argparse`,
   `glob`. This is meant to be trivial to vendor or run in CI without adding
   to a project's dependency surface.

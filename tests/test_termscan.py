@@ -21,3 +21,8 @@ def test_allowlist_suppresses_matching_lines():
 def test_no_hits_when_term_absent():
     hits = term_scan(FIXTURE, "zzz_not_present_anywhere")
     assert hits == []
+
+
+def test_every_occurrence_on_a_line_is_reported():
+    hits = term_scan(FIXTURE, "gadget")
+    assert len([h for h in hits if h.file == "notes/twice.txt"]) == 2
