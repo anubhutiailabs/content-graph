@@ -37,15 +37,23 @@ path-matching, and filename-comparing runs in a subprocess at zero token
 cost — only the result (a handful of lines, or "Clean.") ever reaches the
 model.
 
-Measured on this tool's own ~50-file source corpus (real byte counts; the
-token figures are a standard ~4-chars-per-token estimate, not an exact count
-for any specific tokenizer):
+Measured against a real repo (numbers are real byte counts from an actual
+run; token figures are a standard ~4-chars-per-token estimate, not an exact
+count for any specific tokenizer):
+
+- **Citations and coverage** were checked across 3 documentation folders
+  containing 135 markdown files (280,762 bytes total).
+- **The terminology scan** covers the whole repo by default — every file
+  matching a text/data extension the tool actually scans (`.md`, `.py`,
+  `.json`, `.svg`, `.txt`, `.html`, `.js`, `.ts`, `.yaml`), not just docs.
+  In this repo that's 2,134 files (407 markdown, 930 JSON, 121 Python, 614
+  SVG, and others) totaling roughly 19.9 MB.
 
 | Task | Reading the files directly | `contentgraph` output |
 |---|---|---|
-| Verify 253 citations across 3 folders | 280,762 bytes (~70k tokens) | 113 bytes (~28 tokens) |
-| Check every post has a companion thread | same 280,762 bytes (~70k tokens) | 275 bytes (~70 tokens) |
-| Repo-wide terminology scan (one real run, 19 matches found) | 1,008,910 bytes (~252k tokens) — every markdown file in the repo, since there's no way to know in advance which ones matter | 2,810 bytes (~700 tokens) — output scales with matches found, not files scanned |
+| Verify 253 citations across 135 markdown files | 280,762 bytes (~70k tokens) | 113 bytes (~28 tokens) |
+| Check every post has a companion thread (same 135 files) | 280,762 bytes (~70k tokens) | 275 bytes (~70 tokens) |
+| Repo-wide terminology scan (2,134 files of 9 types, one real run, 19 matches found) | 19,892,279 bytes (~5.0M tokens) | 2,810 bytes (~700 tokens) — output scales with matches found, not files scanned |
 
 This is the same reason a code-structure graph is worth using instead of
 grepping a codebase from scratch every time — the same principle just didn't
