@@ -2,25 +2,26 @@
 
 Three checks for relationships between files that a code-structure graph
 can't see: broken citations, missing companions, and repo-wide terminology
-drift. Built for documentation, content pipelines, spec/test pairs — anywhere
-a project has files that reference each other in prose instead of in code.
+drift. Works on any repo that has files referencing each other in prose
+instead of in code — documentation, blog/content pipelines, spec-and-test
+pairs, wikis, changelogs, RFC directories.
 
 ## Why this exists
 
 A code intelligence graph (call graphs, imports, Tree-sitter) is great at
-"what calls what." It has nothing to say about a Markdown file citing a
-result file that got renamed, a content piece with no companion write-up, or
-a factual correction applied to the ten files you remembered instead of the
-ninety that actually needed it. Those are the failure modes that actually
-happen in a docs/content corpus, and none of them show up in a function call
-graph.
+"what calls what." It has nothing to say about a doc citing a data file that
+got renamed, a spec with no test written against it, a blog post with no
+follow-up thread, or a terminology fix applied to the ten files someone
+remembered instead of the ninety others scattered across the rest of the
+repo. Those are the failure modes that actually happen in a docs/content
+corpus, and none of them show up in a function call graph — they need their
+own tool, which is what this is.
 
-This tool was extracted from a real content pipeline after exactly that last
-failure — a terminology fix ("laptop" → "desktop workstation") applied to a
-dozen recently-touched files, missing roughly ninety others scattered across
-the rest of the repo. `term-scan` is the fix for that specific mistake;
-`citations` and `coverage` came from auditing the same repo for adjacent
-problems.
+Three commands, each usable on its own:
+
+- **`citations`** — every path-like reference in your docs resolves to a real file
+- **`coverage`** — every file in one folder has a companion in another (a post with no thread, a spec with no test, a changelog entry with no release note)
+- **`term-scan`** — a term appears (or doesn't) anywhere in the repo, with an allowlist for lines that should legitimately keep it
 
 ## Install
 
@@ -43,29 +44,28 @@ No dependencies beyond the standard library.
 ### `citations` — every path-like reference resolves to a real file
 
 Zero-config: instead of a hardcoded list of "known" folder names, it treats
-every real top-level directory in your repo as a valid citation prefix.
-Handles glob references (`results/*.json` — passes if at least one file
-matches) and shell-style brace lists (`results/{a,b,c}.json` — each branch
-must resolve, since each one names a specific file).
+every real top-level directory in your repo as a valid citation prefix, so it
+adapts to whatever structure your repo already has. Handles glob references
+(`data/*.csv` — passes if at least one file matches) and shell-style brace
+lists (`data/{a,b,c}.json` — every branch must resolve, since each one names
+a specific file rather than a wildcard).
 
 ```bash
-contentgraph citations content threads notes --root .
+contentgraph citations docs --root .
 ```
 
 ```
-Checked 253 path references across content, threads, notes.
+Checked 3 path references across docs.
 All citations resolve to real files. Clean.
 ```
 
 Or, with a broken one:
 
 ```
-2 broken reference(s):
+1 broken reference(s):
 
-  content/12-example.md
-    -> results/renamed-file.json  (file does not exist)
-  threads/08-example.md
-    -> results/*-old-prefix.json  (no file matches glob)
+  docs/13-roadmap.md
+    -> data/roadmap-draft.json  (file does not exist)
 ```
 
 Use `--extra-prefix` for a nested location that isn't itself a top-level
@@ -73,9 +73,9 @@ directory (e.g. `pkg/results`).
 
 ### `coverage` — every file in one folder has a companion in another
 
-Checks that every file in a "primary" folder (a content piece, a spec, a
-changelog entry) has at least one companion in a "secondary" folder (a
-thread, a test, a release note). Three ways a companion gets recognized:
+Checks that every file in a "primary" folder (a post, a spec, a changelog
+entry) has at least one companion in a "secondary" folder (a thread, a test,
+a release note). Three ways a companion gets recognized:
 
 1. The secondary file's text matches an explicit cross-reference (default
    pattern: `pulled from <folder>/<number>`, in either full-filename or bare
@@ -91,40 +91,35 @@ rather than producing a false positive for content that was deliberately
 retired or merged elsewhere.
 
 ```bash
-contentgraph coverage content threads --root .
+contentgraph coverage docs posts --root .
 ```
 
 ```
-53 content files, 50 with at least one threads companion.
+2 docs files, 1 with at least one posts companion.
 
-3 skipped (matched --skip-pattern, not counted as gaps):
-  content/27-cold-vs-warm-start.md
-  content/28-prompt-length-vs-speed.md
-  content/32-ttft-five-models.md
-
-Every content file has a threads companion. Clean.
+1 file(s) with no posts companion:
+  docs/13-roadmap.md
 ```
 
 ### `term-scan` — repo-wide search, with an allowlist for what should stay
 
 ```bash
-contentgraph term-scan laptop --root . --allow "laptop-5060ti" --allow "laptop-sm-a356e"
+contentgraph term-scan "legacy pipeline" --root . --allow "legacy-pipeline"
 ```
 
 ```
-Scanned for 'laptop' (case-insensitive), 2 allowlist pattern(s) applied.
+Scanned for 'legacy pipeline' (case-insensitive), 1 allowlist pattern(s) applied.
 
-3 match(es):
+1 match(es):
 
-  CLAUDE.md:88: python benchmarks/run_bench.py --device laptop-5060 Ti --model <path>
-  ...
+  docs/14-old-naming.md:2: entry still says legacy pipeline in plain prose here.
 ```
 
-Scans the whole tree by default — every check in this tool does — because
+Scans the whole tree by default — every command in this tool does — because
 "the files I remember touching" is exactly the scope that produces false
-confidence. `--suffix` restricts to specific file types if you don't want to
-scan everything (`.py`, `.svg`, `.json`, etc. are included by default
-alongside `.md`).
+confidence after a rename or a correction. `--suffix` restricts to specific
+file types if you don't want to scan everything (`.py`, `.svg`, `.json`, etc.
+are included by default alongside `.md`).
 
 ## Design notes
 
